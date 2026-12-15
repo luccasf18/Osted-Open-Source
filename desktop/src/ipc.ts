@@ -45,6 +45,8 @@ export const ipc = {
   logout: () => call<void>("logout"),
   messageKeyGet: () => call<string | null>("message_key_get"),
   messageKeySet: (value: string) => call<void>("message_key_set", { value }),
+  /** Seconds to add to this PC's clock to get the server's. */
+  clockSkew: () => call<number>("clock_skew"),
   gatewayTicket: () => call<string>("gateway_ticket"),
   openExternal: (url: string) => call<void>("open_external", { url }),
   /** System notification (Windows toast / Linux desktop notification). */

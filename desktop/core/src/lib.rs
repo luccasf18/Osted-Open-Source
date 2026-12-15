@@ -223,6 +223,11 @@ impl Client {
             access_ttl: 9 * 60, skew: Default::default() })
     }
 
+    /// Server time minus this PC's time, in seconds (0 until a response showed otherwise).
+    pub fn clock_skew(&self) -> i64 {
+        self.skew.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     fn server_now(&self) -> u64 {
         let skew = self.skew.load(std::sync::atomic::Ordering::Relaxed);
         now().saturating_add_signed(skew)

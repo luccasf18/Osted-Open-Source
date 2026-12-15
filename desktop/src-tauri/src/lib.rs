@@ -186,6 +186,12 @@ async fn upload_attachment(state: State<'_, AppState>, request: tauri::ipc::Requ
     state.client()?.upload("POST", &path, bytes.clone(), 50 * 1024 * 1024).await.map_err(err)
 }
 
+/// Seconds to add to this PC's clock to get the server's (messages sign the send time with it).
+#[tauri::command]
+fn clock_skew(state: State<'_, AppState>) -> Result<i64, String> {
+    Ok(state.client()?.clock_skew())
+}
+
 #[tauri::command]
 fn message_key_get(state: State<'_, AppState>) -> Result<Option<String>, String> {
     state.client()?.message_key().map_err(err)
@@ -311,7 +317,7 @@ pub fn run() {
             let _ = window;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![config, register, login, resume, logout, api, gateway_ticket, open_external, upload_avatar, upload_attachment, check_update, install_update, message_key_get, message_key_set, notify])
+        .invoke_handler(tauri::generate_handler![config, register, login, resume, logout, api, gateway_ticket, open_external, upload_avatar, upload_attachment, check_update, install_update, message_key_get, message_key_set, clock_skew, notify])
         .run(tauri::generate_context!())
         .expect("error while running Osted");
 }

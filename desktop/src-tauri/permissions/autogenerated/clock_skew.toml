@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-clock-skew"
+description = "Enables the clock_skew command without any pre-configured scope."
+commands.allow = ["clock_skew"]
+
+[[permission]]
+identifier = "deny-clock-skew"
+description = "Denies the clock_skew command without any pre-configured scope."
+commands.deny = ["clock_skew"]

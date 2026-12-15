@@ -27,6 +27,7 @@
     "allow-install-update",
     "allow-message-key-get",
     "allow-message-key-set",
+    "allow-clock-skew",
     "allow-notify"
   ]
 }

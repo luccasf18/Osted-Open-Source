@@ -457,6 +457,7 @@ const commands = {
     return r.body.ticket;
   },
   message_key_get: () => needClient().messageKey(),
+  clock_skew: () => needClient().clockSkew,
   message_key_set: (a) => needClient().setMessageKey(str(a?.value, 4096)),
   notify: (a) => {
     const clean = (v, max) => str(v, 4096).replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, "").slice(0, max);

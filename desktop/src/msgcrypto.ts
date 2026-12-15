@@ -14,9 +14,11 @@
  * - A message carries the sending device's cert and is signed by that device,
  *   so nobody (the server or another member) can write in someone else's name.
  *   Each file has its own key, which travels inside the message.
- * - Every message also signs a random id and the time it was sent. The app
- *   hides a message whose id it already saw, or whose time is far from the
- *   server's, so the server cannot post an old message again as a new one.
+ * - Every message also signs a random id and the time it was sent (by the
+ *   server's clock, so a wrong PC clock does not matter). The app hides a
+ *   message whose id it already saw (remembered on this PC) or whose time is
+ *   more than a few minutes from the server's, so the server cannot post an
+ *   old message again as a new one.
  * - Messages are filled up to fixed sizes and files are rounded up before
  *   encrypting, so the server only learns roughly how big they are.
  */
@@ -132,8 +134,11 @@ function paddedSize(n: number): number {
   return n > MAX_FILE_PLAIN ? n : Math.min(out, MAX_FILE_PLAIN);
 }
 
-/** How far the signed send time may be from the server's time (wrong PC clocks included). */
-const MAX_CLOCK_GAP = 26 * 3600 * 1000;
+/** How far the signed send time may be from the time the server gives the message. */
+const MAX_CLOCK_GAP = 5 * 60 * 1000;
+
+/** Message ids remembered per channel on this PC, newest kept. */
+const SEEN_PER_CHANNEL = 2000;
 
 const importAes = (raw: Uint8Array<ArrayBuffer>, usages: KeyUsage[]) =>
   crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, usages);
@@ -166,8 +171,10 @@ class MessageCrypto {
   private heads = new Map<string, Uint8Array>();
   private certChecks = new Map<string, Promise<boolean>>();
   private identities = new Map<string, Promise<string | null>>();
-  /** Random ids of the messages opened so far, per channel, and which message had each. */
-  private seen = new Map<string, string>();
+  /** Random ids of the messages opened, per channel: id -> the message that had it. Kept in localStorage. */
+  private seen = new Map<string, Map<string, string>>();
+  private seenKey = "";
+  private seenTimer: number | undefined;
 
   status: DeviceStatus = { kind: "loading" };
   /** Shown once, right after this device made the account identity. */
@@ -196,6 +203,7 @@ class MessageCrypto {
     this.epochKeys.clear();
     this.recoveryCode = null;
     pins.load(identity.user_id);
+    this.loadSeen(identity.user_id);
     this.setStatus({ kind: "loading" });
     this.ready = this.init(identity).catch((e) => {
       console.error("message keys", e);
@@ -659,7 +667,7 @@ class MessageCrypto {
       ...(files.length ? { f: files } : {}),
       d: pickDevice(dev),
       n: b64(crypto.getRandomValues(new Uint8Array(16))),
-      ts: Date.now(),
+      ts: Date.now() + (await ipc.clockSkew().catch(() => 0)) * 1000,
     };
     const b = JSON.stringify(body);
     const payload: Payload = { v: 2, b, s: await sign(signer, `osted message v2|${channelId}|${epoch}|${b}`) };
@@ -691,10 +699,7 @@ class MessageCrypto {
       // Each message has its own random id and send time, both signed above.
       if (typeof body.n !== "string" || body.n.length < 16 || body.n.length > 64 || typeof body.ts !== "number") return locked("broken");
       if (Math.abs(Date.parse(m.created_at) - body.ts) > MAX_CLOCK_GAP) return locked("copy");
-      const seenKey = `${m.channel_id}|${body.n}`;
-      const first = this.seen.get(seenKey);
-      if (first && first !== m.id) return locked("copy");
-      this.seen.set(seenKey, m.id);
+      if (!this.remember(m.channel_id, body.n, m.id)) return locked("copy");
       if (ek.trust === "changed" && !trust) trust = "changed";
       const server = new Map((m.attachments ?? []).map((a) => [a.id, a]));
       const attachments: Attachment[] = (files ?? [])
@@ -715,6 +720,40 @@ class MessageCrypto {
     } catch (e) {
       console.warn("decrypt message", e);
       return locked("broken");
+    }
+  }
+
+  private loadSeen(uid: string) {
+    this.seenKey = "osted.seen." + uid;
+    this.seen = new Map();
+    try {
+      const raw = JSON.parse(localStorage.getItem(this.seenKey) ?? "{}") as Record<string, [string, string][]>;
+      for (const [ch, list] of Object.entries(raw)) if (Array.isArray(list)) this.seen.set(ch, new Map(list));
+    } catch {
+      /* nothing saved, or unreadable: start empty */
+    }
+  }
+
+  /** False when another message already used this id in the channel. */
+  private remember(channelId: string, n: string, messageId: string): boolean {
+    let ch = this.seen.get(channelId);
+    if (!ch) this.seen.set(channelId, (ch = new Map()));
+    const first = ch.get(n);
+    if (first) return first === messageId;
+    ch.set(n, messageId);
+    if (ch.size > SEEN_PER_CHANNEL) ch.delete(ch.keys().next().value!);
+    window.clearTimeout(this.seenTimer);
+    this.seenTimer = window.setTimeout(() => this.saveSeen(), 2000);
+    return true;
+  }
+
+  private saveSeen() {
+    const out: Record<string, [string, string][]> = {};
+    for (const [ch, list] of this.seen) out[ch] = [...list];
+    try {
+      localStorage.setItem(this.seenKey, JSON.stringify(out));
+    } catch {
+      /* storage full: the ids still work until the app closes */
     }
   }
 
