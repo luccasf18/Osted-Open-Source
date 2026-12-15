@@ -20,7 +20,9 @@
  * device's cert (signed by the account identity, see identity.ts) and a
  * signature over the call key. A participant whose signature does not check
  * out, or whose LiveKit name does not match the cert, gets no key from us and
- * its keys are ignored. The safety code is a last, visual check on top.
+ * its keys are ignored. The safety code is a last, visual check on top: when
+ * everyone reads the same code out loud, the user can mark the people in the
+ * call as verified (see Pins in identity.ts).
  */
 import {
   BaseKeyProvider,
@@ -32,7 +34,7 @@ import {
 } from "livekit-client";
 import E2EEWorker from "livekit-client/e2ee-worker?worker";
 import { b64, unb64 } from "./bytes";
-import { verify, type DeviceInfo } from "./identity";
+import { pins, verify, type DeviceInfo } from "./identity";
 import { messageCrypto } from "./msgcrypto";
 
 const TOPIC = "osted-e2ee";
@@ -44,7 +46,9 @@ const SWITCH_DELAY = 1500;
 type Signed = { pk: string; d: DeviceInfo; s: string };
 type Hello = { t: "hello" } & Signed;
 type KeyMsg = { t: "key"; idx: number; iv: string; k: string } & Signed;
-type Peer = { pk: string; wrap: Promise<CryptoKey>; sent: number };
+type Peer = { pk: string; wrap: Promise<CryptoKey>; sent: number; uid: string; ident: string };
+/** A person in the call and the identity their signature checked out against. */
+export type CallPerson = { uid: string; identity: string };
 
 const enc = new TextEncoder();
 
@@ -106,6 +110,8 @@ export class CallCrypto {
   private checked = new Map<string, Promise<boolean>>();
   /** Shown in the call: the same on every screen when nobody is in the middle. */
   safetyCode = "";
+  /** Who was in the call when safetyCode was made: what "the codes match" vouches for. */
+  codePeople: CallPerson[] = [];
   /** People in the call whose keys could not be verified; they hear and see nothing from us. */
   unverified = new Set<string>();
 
@@ -199,7 +205,7 @@ export class CallCrypto {
     }
     if (this.unverified.delete(from)) this.onChange();
     try {
-      const peer = await this.learn(from, m.pk);
+      const peer = await this.learn(from, m.pk, m.d);
       if (m.t === "key") {
         const raw = await crypto.subtle.decrypt(
           { name: "AES-GCM", iv: unb64(m.iv), additionalData: enc.encode(`${from}>${this.identity}|${m.idx}`) },
@@ -216,10 +222,10 @@ export class CallCrypto {
   }
 
   /** Remembers someone's public key (a new one means they rejoined: start over with them). */
-  private async learn(identity: string, pk: string): Promise<Peer> {
+  private async learn(identity: string, pk: string, d: DeviceInfo): Promise<Peer> {
     const known = this.peers.get(identity);
     if (known && known.pk === pk) return known;
-    const peer: Peer = { pk, wrap: this.wrapKey(pk), sent: -1 };
+    const peer: Peer = { pk, wrap: this.wrapKey(pk), sent: -1, uid: d.user_id, ident: d.identity };
     this.peers.set(identity, peer);
     await peer.wrap; // a bad key throws here, before we use it
     void this.updateCode();
@@ -292,6 +298,7 @@ export class CallCrypto {
   }
 
   private async updateCode() {
+    const people = [...this.peers.values()].map((p) => ({ uid: p.uid, identity: p.ident }));
     const all = [[this.identity, this.pk], ...[...this.peers].map(([id, p]) => [id, p.pk])]
       .sort((a, b) => (a[0] < b[0] ? -1 : 1))
       .map((x) => x.join("="))
@@ -299,6 +306,19 @@ export class CallCrypto {
     const h = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode("osted safety code v1|" + all)));
     const groups = [0, 2, 4].map((i) => String(((h[i] << 8) | h[i + 1]) % 10000).padStart(4, "0"));
     this.safetyCode = groups.join(" ");
+    this.codePeople = people;
     this.onChange();
+  }
+
+  /**
+   * Everyone said the code out loud and it is the same: the identities behind
+   * the call keys are the real ones, so mark those people as verified.
+   * `code` is the one the user saw; if it changed meanwhile, nothing happens.
+   */
+  confirmCode(code: string): number {
+    if (!code || code !== this.safetyCode) return 0;
+    let n = 0;
+    for (const p of this.codePeople) if (pins.verify(p.uid, p.identity)) n++;
+    return n;
   }
 }

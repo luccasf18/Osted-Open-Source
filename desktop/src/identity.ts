@@ -10,6 +10,8 @@
  * - Every app remembers the identity it first saw for each person (pins). If the
  *   server ever hands out a different one, the app stops trusting that person's
  *   devices until the user confirms the change.
+ * - A pin is only what the server said the first time. Once the user compares
+ *   codes with the person (profile or call), the pin is marked as verified.
  */
 import { b64, unb64 } from "./bytes";
 
@@ -218,24 +220,30 @@ export async function unwrapIdentity(wrapped: string, myEcdh: CryptoKey, approve
  */
 export class Pins {
   private map: Record<string, string> = {};
+  /** Identities the user compared with the person. Only counts while it equals the pin. */
+  private checked: Record<string, string> = {};
   private key = "";
+  /** The logged-in account. */
+  me = "";
   /** People whose identity is now different from the pinned one, waiting for the user. */
   changed = new Map<string, string>(); // replaced, never edited, so React sees each change
+  /** Goes up on every change, for useSyncExternalStore. */
+  version = 0;
   private listeners = new Set<() => void>();
 
   load(myUid: string) {
+    this.me = myUid;
     this.key = "osted.pins." + myUid;
     this.changed = new Map();
-    try {
-      this.map = JSON.parse(localStorage.getItem(this.key) ?? "{}");
-    } catch {
-      this.map = {};
-    }
+    this.map = read(this.key);
+    this.checked = read(this.key + ".verified");
+    this.emit();
   }
 
   private save() {
     try {
       localStorage.setItem(this.key, JSON.stringify(this.map));
+      localStorage.setItem(this.key + ".verified", JSON.stringify(this.checked));
     } catch {
       /* without storage every start is a first use */
     }
@@ -247,6 +255,7 @@ export class Pins {
     if (!pinned) {
       this.map[uid] = identity;
       this.save();
+      this.emit();
       return "ok";
     }
     if (pinned === identity) return "ok";
@@ -261,11 +270,37 @@ export class Pins {
     return this.map[uid];
   }
 
-  /** The user looked into it and accepts the new identity. */
+  /** The user compared codes with this person, it is still the pinned identity, and nothing different showed up since. */
+  verified(uid: string): boolean {
+    return !!this.checked[uid] && this.checked[uid] === this.map[uid] && !this.changed.has(uid);
+  }
+
+  /** Was verified before, and now the server shows a different identity. */
+  wasVerified(uid: string): boolean {
+    return !!this.checked[uid] && this.changed.has(uid);
+  }
+
+  /** Marks the person as verified. Refused when `identity` is not the pinned one. */
+  verify(uid: string, identity: string): boolean {
+    if (this.map[uid] !== identity) return false;
+    this.checked[uid] = identity;
+    this.save();
+    this.emit();
+    return true;
+  }
+
+  unverify(uid: string) {
+    delete this.checked[uid];
+    this.save();
+    this.emit();
+  }
+
+  /** The user looked into it and accepts the new identity. It starts out not verified. */
   accept(uid: string) {
     const next = this.changed.get(uid);
     if (!next) return;
     this.map[uid] = next;
+    delete this.checked[uid];
     this.changed = new Map(this.changed);
     this.changed.delete(uid);
     this.save();
@@ -289,7 +324,17 @@ export class Pins {
   }
 
   private emit() {
+    this.version++;
     for (const fn of this.listeners) fn();
+  }
+}
+
+function read(key: string): Record<string, string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) ?? "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
   }
 }
 

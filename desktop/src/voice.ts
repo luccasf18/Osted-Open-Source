@@ -20,7 +20,7 @@ import {
   type RemoteParticipant,
 } from "livekit-client";
 import { api, ApiError, LoggedOut } from "./ipc";
-import { CallCrypto } from "./e2ee";
+import { CallCrypto, type CallPerson } from "./e2ee";
 import { noiseContext, preloadNoise, RnnoiseProcessor } from "./noise";
 import { play } from "./sounds";
 
@@ -873,6 +873,16 @@ export class Voice {
   /** Same on every screen in the call when nobody is in the middle (see e2ee.ts). */
   get safetyCode(): string {
     return this.room ? (this.callCrypto?.safetyCode ?? "") : "";
+  }
+
+  /** People the current safety code covers (see e2ee.ts). */
+  get codePeople(): CallPerson[] {
+    return this.room ? (this.callCrypto?.codePeople ?? []) : [];
+  }
+
+  /** Everyone confirmed the same code: marks those people as verified. Returns how many. */
+  confirmCode(code: string): number {
+    return this.room ? (this.callCrypto?.confirmCode(code) ?? 0) : 0;
   }
 
   /** How many people in the call could not prove who they are (they get no key from us). */

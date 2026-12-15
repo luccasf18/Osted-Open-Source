@@ -1,13 +1,22 @@
 // Screens around device approval and identities (see identity.ts and msgcrypto.ts):
 // the waiting screen of a new device, the prompt on old devices, the recovery
-// code, the "someone's identity changed" banner and the Security tab section.
+// code, the "someone's identity changed" banner, the Security tab section and
+// the verified mark of people whose code the user compared.
 import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { identityCode, pins } from "./identity";
 import type { Identity } from "./ipc";
 import { messageCrypto, type ApprovalRequest } from "./msgcrypto";
-import { Emblem, LockIcon, Mascot } from "./ui";
+import { Emblem, LockIcon, Mascot, VerifiedIcon } from "./ui";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Re-renders when pins or verifications change. */
+export function usePins() {
+  return useSyncExternalStore(
+    (fn) => pins.subscribe(fn),
+    () => pins.version,
+  );
+}
 
 export function useDeviceStatus() {
   return useSyncExternalStore(
@@ -305,12 +314,20 @@ export function IdentityChangedBanner({ names }: { names: Record<string, string>
   const [, force] = useState(0);
   if (changed.size === 0) return null;
   const uids = [...changed.keys()];
+  const list = (us: string[]) => us.map((u) => names[u] ?? "alguém").join(", ");
+  const wasVerified = uids.filter((u) => pins.wasVerified(u));
   return (
-    <div className="trust-banner" role="alert">
+    <div className={"trust-banner" + (wasVerified.length ? " strong" : "")} role="alert">
       <LockIcon />
       <span>
-        A identidade de {uids.map((u) => names[u] ?? "alguém").join(", ")} mudou. Pode ser um aparelho novo depois de perder os antigos, ou
-        alguém tentando se passar pela pessoa. Confirme com ela por outro meio antes de continuar. Até lá, você não manda mensagens para ela.
+        A identidade de {list(uids)} mudou. Pode ser um aparelho novo depois de perder os antigos, ou alguém tentando se passar pela pessoa.
+        Confirme com ela por outro meio antes de continuar. Até lá, você não manda mensagens para ela.
+        {wasVerified.length > 0 && (
+          <strong>
+            {" "}
+            Você já tinha verificado {list(wasVerified)}. Desconfie: só aceite depois de ouvir da própria pessoa que ela trocou de identidade.
+          </strong>
+        )}
       </span>
       {uids.map((u) => (
         <button
@@ -396,22 +413,68 @@ export function TrustSettings({ myId }: { myId: string }) {
   );
 }
 
-/** A friend's identity as numbers, shown on their profile. */
+/** A friend's identity as numbers, shown on their profile, with the verified state. */
 export function IdentityCode({ userId }: { userId: string }) {
+  usePins();
+  const [pub, setPub] = useState("");
   const [code, setCode] = useState("");
   useEffect(() => {
     let alive = true;
-    const pub = pins.pinned(userId);
-    const get = pub ? Promise.resolve(pub) : messageCrypto.identityOf(userId);
-    void get.then((p) => p && identityCode(p)).then((c) => alive && c && setCode(c));
+    const pinned = pins.pinned(userId);
+    const get = pinned ? Promise.resolve(pinned) : messageCrypto.identityOf(userId);
+    void get.then(async (p) => {
+      if (!alive || !p) return;
+      setPub(p);
+      setCode(await identityCode(p));
+    });
     return () => {
       alive = false;
     };
   }, [userId]);
   if (!code) return null;
+  const mine = userId === pins.me;
+  const verified = pins.verified(userId);
   return (
-    <p className="identity-code small" title="Compare com o código que a pessoa vê na aba Segurança dela.">
-      <LockIcon /> {code}
-    </p>
+    <div className="identity-check">
+      <p className="identity-code small" title="Compare com o código que a pessoa vê na aba Segurança dela.">
+        <LockIcon /> {code}
+      </p>
+      {!mine &&
+        (verified ? (
+          <p className="verified-line">
+            <VerifiedIcon size={14} /> Verificada por você
+            <button className="link" onClick={() => pins.unverify(userId)}>
+              Desmarcar
+            </button>
+          </p>
+        ) : (
+          <>
+            <p className="hint">
+              Ainda não verificada. Peça para a pessoa ler o código da aba Segurança dela, pessoalmente ou numa ligação, ou confiram juntos o
+              código de uma call.
+            </p>
+            <button
+              className="btn quiet"
+              onClick={() => {
+                pins.check(userId, pub);
+                pins.verify(userId, pub);
+              }}
+            >
+              O código é igual, marcar como verificada
+            </button>
+          </>
+        ))}
+    </div>
+  );
+}
+
+/** Small mark next to the name of someone the user verified. */
+export function VerifiedMark({ userId }: { userId: string }) {
+  usePins();
+  if (!pins.verified(userId)) return null;
+  return (
+    <span className="verified-mark" title="Você conferiu o código de identidade desta pessoa.">
+      <VerifiedIcon size={13} />
+    </span>
   );
 }

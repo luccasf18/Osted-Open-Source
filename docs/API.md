@@ -432,7 +432,9 @@ Entra no servidor. Resposta `{"guild_id"}`. Convite vencido, esgotado ou inexist
 
 O conteúdo de toda mensagem é cifrado no app. O servidor guarda só o texto cifrado (`content`, base64) e o número da época.
 
-Por dentro, cada mensagem é um JSON `{"v": 2, "b": "<corpo>", "s": "<assinatura>"}`. O corpo é `{"a": autor, "t": texto, "f": [arquivos], "d": <aparelho com cert>}`, e a assinatura é do aparelho, sobre `osted message v2|canal|época|corpo`. Tudo isso é cifrado com AES-GCM, usando a chave da época e o AAD `osted message v1|canal|época`.
+Por dentro, cada mensagem é um JSON `{"v": 2, "b": "<corpo>", "s": "<assinatura>"}`. O corpo é `{"a": autor, "t": texto, "f": [arquivos], "d": <aparelho com cert>, "n": id aleatório, "ts": hora do envio em ms}`, e a assinatura é do aparelho, sobre `osted message v2|canal|época|corpo`. Antes de cifrar, o JSON é completado com espaços até 1, 2, 4, 8, 16 ou 32 KB, para o servidor não saber o tamanho real. Tudo isso é cifrado com AES-GCM, usando a chave da época e o AAD `osted message v1|canal|época`.
+
+O app esconde como cópia uma mensagem cujo `n` ele já viu em outra mensagem do canal, ou cujo `ts` fica a mais de 26 horas do `created_at` dado pelo servidor.
 
 ### `GET /v1/channels/{channelID}/messages?before=<id>&limit=50`
 Exige `VIEW_CHANNEL`. Mais novas primeiro, até 100 por vez.
@@ -469,7 +471,7 @@ O autor apaga a própria mensagem. Apagar a de outra pessoa exige `MANAGE_MESSAG
 Os arquivos também são cifrados no app antes do envio, cada um com a própria chave, que vai dentro da mensagem cifrada.
 
 ### `POST /v1/channels/{channelID}/attachments?name=<nome>`
-Exige `ATTACH_FILES`. Corpo = os bytes do arquivo **já cifrado** pelo app (até 50 MB). O servidor não abre nem confere o conteúdo, e o `name` é ignorado: tudo fica guardado como `arquivo-criptografado`. O nome real, o tipo e a chave vão dentro da mensagem cifrada. O envio passa por uma quarentena até chegar inteiro, e o anexo tem 1 hora para ser usado numa mensagem. Resposta **201** `{"id", "kind", "mime", "name", "size", "url"}`.
+Exige `ATTACH_FILES`. Corpo = os bytes do arquivo **já cifrado** pelo app (até 50 MB). Antes de cifrar, o app completa o arquivo com zeros até um tamanho arredondado (no máximo cerca de 12% a mais), e o tamanho real vai dentro da mensagem. O servidor não abre nem confere o conteúdo, e o `name` é ignorado: tudo fica guardado como `arquivo-criptografado`. O nome real, o tipo e a chave vão dentro da mensagem cifrada. O envio passa por uma quarentena até chegar inteiro, e o anexo tem 1 hora para ser usado numa mensagem. Resposta **201** `{"id", "kind", "mime", "name", "size", "url"}`.
 
 Erros: `too_large` (413), `quota` (429, passou de 1 GB no dia), `disk_full` (507, o servidor guarda sempre 5 GB livres no disco).
 

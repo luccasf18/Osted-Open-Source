@@ -11,7 +11,7 @@ import {
 } from "react";
 import { api, ApiError, ipc, LoggedOut, TotpRequired, type Identity } from "./ipc";
 import * as pw from "./password";
-import { ApprovalPrompt, DeviceGate, IdentityChangedBanner, IdentityCode } from "./devicetrust";
+import { ApprovalPrompt, DeviceGate, IdentityChangedBanner, IdentityCode, usePins, VerifiedMark } from "./devicetrust";
 import type { ApprovalRequest } from "./msgcrypto";
 import { Gateway, type GatewayEvent } from "./gateway";
 import { renderMarkdown } from "./markdown";
@@ -53,12 +53,14 @@ import {
   SpeakerIcon,
   SpeakerOffIcon,
   TrashIcon,
+  VerifiedIcon,
   type Person,
 } from "./ui";
 import { ProfileCard, SettingsModal, type Me, type SettingsTab } from "./profile";
 import type { DiagExtra } from "./diag";
 import { AttachmentList, Lightbox, PendingTray, usePendingUploads } from "./attachments";
 import { cleanText, IdentityChanged, mentionsOf, messageCrypto } from "./msgcrypto";
+import { pins } from "./identity";
 import { channelLevel, mentionsMe, onNotifyPrefs, setChannelLevel, showAlert, wantsAlert, type Level } from "./notify";
 import { PendingAccounts, usePendingAccounts } from "./admin";
 
@@ -789,14 +791,7 @@ function Shell({ id, onLoggedOut }: { id: Identity; onLoggedOut: () => void }) {
               <h2>{voiceName}</h2>
               <span className="live">ao vivo</span>
               <ConnectionInfo voice={voice} />
-              {voice.safetyCode && (
-                <p
-                  className="e2ee call-code"
-                  title="Só quem está na call consegue ouvir e ver: nem o servidor tem a chave. Para ter certeza de que ninguém está no meio, confiram se o código é igual na tela de todo mundo."
-                >
-                  <LockIcon /> <strong>{voice.safetyCode}</strong>
-                </p>
-              )}
+              {voice.safetyCode && <CallCode voice={voice} />}
               {voice.unverifiedPeers > 0 && (
                 <p className="call-unverified" role="alert">
                   {voice.unverifiedPeers === 1 ? "1 pessoa na call não pôde ser verificada" : `${voice.unverifiedPeers} pessoas na call não puderam ser verificadas`}
@@ -1626,6 +1621,7 @@ function ChatView(props: {
                         onClick={() => props.onProfile(g.author)}
                       >
                         {g.author.username}
+                        <VerifiedMark userId={g.author.id} />
                       </button>
                     )}
                     <time>
@@ -1652,7 +1648,9 @@ function ChatView(props: {
                               <LockIcon />{" "}
                               {m.locked === "before"
                                 ? "Mensagem de antes de este aparelho entrar no canal. Ela é criptografada e não pode ser aberta aqui."
-                                : "Não foi possível abrir esta mensagem: ela não está assinada por um aparelho da pessoa."}
+                                : m.locked === "copy"
+                                  ? "Cópia de uma mensagem antiga enviada de novo pelo servidor. Ela foi escondida."
+                                  : "Não foi possível abrir esta mensagem: ela não está assinada por um aparelho da pessoa."}
                             </span>
                           )}
                           {m.trust === "changed" && (
@@ -1921,6 +1919,41 @@ function ChannelLock({ channelId, refresh }: { channelId: string; refresh: numbe
     >
       <LockIcon /> <span className="lock-word">Criptografado · </span><strong>{info.code}</strong>
     </p>
+  );
+}
+
+/**
+ * The call's safety code. When everyone reads it out loud and it matches, one
+ * click marks the people in the call as verified (see e2ee.ts).
+ */
+function CallCode({ voice }: { voice: Voice }) {
+  usePins();
+  const code = voice.safetyCode;
+  const people = voice.codePeople;
+  const allVerified = people.length > 0 && people.every((p) => pins.verified(p.uid));
+  return (
+    <div className="call-code-box">
+      <p
+        className="e2ee call-code"
+        title="Só quem está na call consegue ouvir e ver: nem o servidor tem a chave. Para ter certeza de que ninguém está no meio, leiam o código em voz alta e confiram se é igual na tela de todo mundo."
+      >
+        <LockIcon /> <strong>{code}</strong>
+      </p>
+      {people.length > 0 &&
+        (allVerified ? (
+          <span className="call-verified">
+            <VerifiedIcon size={14} /> todos verificados
+          </span>
+        ) : (
+          <button
+            className="btn quiet small"
+            title="Use depois de todo mundo ler o código em voz alta e ele ser igual em todas as telas."
+            onClick={() => voice.confirmCode(code)}
+          >
+            O código é igual para todos
+          </button>
+        ))}
+    </div>
   );
 }
 

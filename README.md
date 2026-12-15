@@ -12,11 +12,14 @@ O Osted nasceu para um grupo pequeno que queria algo parecido com o Discord, mas
 - **Mensagens cifradas de ponta a ponta.** Cada canal tem uma chave que muda quando entra ou sai alguém. Cada mensagem é assinada pelo aparelho que mandou, então nem o servidor nem outro membro consegue escrever em nome de alguém.
 - **Aparelhos aprovados.** Um aparelho novo só abre as conversas depois de ser aprovado por outro aparelho seu (conferindo um código nas duas telas) ou com o código de recuperação.
 - **Aviso de identidade trocada.** Se a identidade de alguém mudar, o app avisa e para de mandar mensagens para essa pessoa até você confirmar com ela.
+- **Pessoas verificadas.** Compare o código de identidade com alguém no perfil, ou leiam juntos o código de uma call, e a pessoa ganha um selo. Se a identidade de quem você verificou mudar, o aviso fica mais forte.
+- **Mensagens repetidas são barradas.** Cada mensagem tem um id e uma hora assinados, então o servidor não consegue reenviar uma mensagem antiga como nova.
 - **Calls e tela cifradas**, passando por um SFU (LiveKit). Ninguém vê o IP de ninguém, e cada participante prova quem é antes de receber a chave da call.
 - **Senha que não sai do PC.** O app manda só um valor derivado dela.
 - **Donos com verificação em duas etapas obrigatória.** Aprovar contas e criar servidores exige o 2FA ligado.
+- **Tamanho escondido.** Mensagens são completadas até tamanhos fixos e arquivos são arredondados antes de cifrar, então o servidor só sabe o tamanho aproximado.
 - **Arquivos** de até 50 MB, cifrados no app antes do envio. O servidor guarda só bytes que não consegue abrir, e o app confere o arquivo de verdade (não só o nome) e avisa antes de baixar algo que pode mexer no PC.
-- **Apps para Windows** (Tauri) **e Linux** (Electron). Os tokens de login ficam no cofre de senhas do sistema e nunca chegam à interface.
+- **Apps para Windows** (Tauri) **e Linux** (Electron). Os tokens de login ficam no cofre de senhas do sistema e nunca chegam à interface. Num fork público, cada instalador sai com uma attestation que prova de qual código ele foi gerado.
 
 ## Como funciona
 

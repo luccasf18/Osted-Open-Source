@@ -33,8 +33,8 @@ export type Message = {
   attachments?: Attachment[];
   /** Which channel key encrypted it (see msgcrypto.ts). */
   epoch?: number;
-  /** Set when the message could not be opened: "before" = sent before this device could read the channel. */
-  locked?: "before" | "broken";
+  /** Set when the message could not be opened: "before" = sent before this device could read the channel, "copy" = an old message posted again. */
+  locked?: "before" | "broken" | "copy";
   /** "changed": signed by an identity different from the one this PC knew for the author. */
   trust?: "changed";
 };

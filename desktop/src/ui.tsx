@@ -52,6 +52,7 @@ export const DownloadIcon = icon(<><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></>
 export const CloseIcon = icon(<path d="M6 6l12 12M18 6 6 18" />);
 export const BellIcon = icon(<><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>);
 export const BellOffIcon = icon(<><path d="M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8" /><path d="M10 20.5a2 2 0 0 0 4 0M4 4l16 16" /></>);
+export const VerifiedIcon = icon(<><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z" /><path d="m9 12 2 2 4-4" /></>);
 export const TrashIcon = icon(<><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></>);
 
 // Fixed "waveform" so the mark always looks the same.

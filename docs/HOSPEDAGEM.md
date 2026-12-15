@@ -105,6 +105,14 @@ Eles ficam lá por 2 dias, porque o plano grátis do GitHub tem pouco espaço pa
 
 Os instaladores não têm assinatura de código, que é paga. Por isso o Windows mostra o aviso do SmartScreen na primeira vez. Para conferir que ninguém trocou o arquivo, compare o SHA-256 com o que aparece no log do Actions.
 
+**Conferir de onde veio um instalador.** Se o seu fork for público, cada instalador gerado pelo Actions ganha uma attestation: um registro assinado que diz de qual repositório, commit e workflow ele saiu. Qualquer pessoa com o [GitHub CLI](https://cli.github.com) confere assim:
+
+```
+gh attestation verify Osted_0.3.20_x64-setup.exe --repo seu-usuario/seu-fork
+```
+
+Se aparecer `Verification succeeded`, o arquivo é exatamente o que o workflow gerou a partir do código público daquele repositório, e dá para ver o commit no resultado. Em repositório privado o GitHub só oferece isso em plano pago, então o passo é pulado.
+
 ## Atualização automática (opcional)
 
 Vem **desligada**. Sem ela, o botão "Checar atualizações" não aparece, e cada versão nova é instalada à mão. Para ligar:

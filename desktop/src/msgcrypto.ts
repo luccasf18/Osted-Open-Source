@@ -14,6 +14,11 @@
  * - A message carries the sending device's cert and is signed by that device,
  *   so nobody (the server or another member) can write in someone else's name.
  *   Each file has its own key, which travels inside the message.
+ * - Every message also signs a random id and the time it was sent. The app
+ *   hides a message whose id it already saw, or whose time is far from the
+ *   server's, so the server cannot post an old message again as a new one.
+ * - Messages are filled up to fixed sizes and files are rounded up before
+ *   encrypting, so the server only learns roughly how big they are.
  */
 import { b64, unb64 } from "./bytes";
 import {
@@ -56,11 +61,12 @@ export type FileMeta = {
   w?: number;
   h?: number;
 };
-type Body = { a: string; t: string; f?: FileMeta[]; d: Device };
+/** a = author, t = text, f = files, d = sending device, n = random id, ts = when it was sent (ms). */
+type Body = { a: string; t: string; f?: FileMeta[]; d: Device; n: string; ts: number };
 type Payload = { v: 2; b: string; s: string };
 
-/** A message that could not be opened, and why. */
-export type Locked = "before" | "broken";
+/** A message that could not be opened, and why. "copy" = an old message posted again. */
+export type Locked = "before" | "broken" | "copy";
 
 /** Where this device stands. "pending" = waiting for one of the account's devices (or the recovery code). */
 export type DeviceStatus =
@@ -100,6 +106,35 @@ async function aesDecrypt(key: CryptoKey, data: Uint8Array<ArrayBuffer>, aad: st
   );
 }
 
+/** What the server sees of a message: one of these sizes, not the real one. */
+const MESSAGE_SIZES = [1024, 2048, 4096, 8192, 16384, 32768];
+
+/** Fills with spaces up to the next size. JSON.parse ignores them on the other side. */
+function padMessage(data: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  const size = MESSAGE_SIZES.find((n) => n >= data.length) ?? data.length;
+  const out = new Uint8Array(size).fill(0x20);
+  out.set(data);
+  return out;
+}
+
+/** Largest file the server takes, minus the 16 bytes AES-GCM adds. */
+const MAX_FILE_PLAIN = 50 * 1024 * 1024 - 16;
+
+/**
+ * Size a file is rounded up to before encrypting (the "Padmé" rule): at most
+ * about 12% bigger, and many different sizes end up looking the same.
+ */
+function paddedSize(n: number): number {
+  if (n < 2) return n;
+  const e = Math.floor(Math.log2(n));
+  const step = 2 ** (e - Math.floor(Math.log2(e)) - 1);
+  const out = Math.ceil(n / step) * step;
+  return n > MAX_FILE_PLAIN ? n : Math.min(out, MAX_FILE_PLAIN);
+}
+
+/** How far the signed send time may be from the server's time (wrong PC clocks included). */
+const MAX_CLOCK_GAP = 26 * 3600 * 1000;
+
 const importAes = (raw: Uint8Array<ArrayBuffer>, usages: KeyUsage[]) =>
   crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, usages);
 
@@ -131,6 +166,8 @@ class MessageCrypto {
   private heads = new Map<string, Uint8Array>();
   private certChecks = new Map<string, Promise<boolean>>();
   private identities = new Map<string, Promise<string | null>>();
+  /** Random ids of the messages opened so far, per channel, and which message had each. */
+  private seen = new Map<string, string>();
 
   status: DeviceStatus = { kind: "loading" };
   /** Shown once, right after this device made the account identity. */
@@ -616,10 +653,17 @@ class MessageCrypto {
   async encrypt(channelId: string, text: string, files: FileMeta[]): Promise<{ content: string; epoch: number }> {
     const { id, dev, signer } = await this.me();
     const { epoch, key } = await this.sendEpoch(channelId);
-    const body: Body = { a: id.user_id, t: text, ...(files.length ? { f: files } : {}), d: pickDevice(dev) };
+    const body: Body = {
+      a: id.user_id,
+      t: text,
+      ...(files.length ? { f: files } : {}),
+      d: pickDevice(dev),
+      n: b64(crypto.getRandomValues(new Uint8Array(16))),
+      ts: Date.now(),
+    };
     const b = JSON.stringify(body);
     const payload: Payload = { v: 2, b, s: await sign(signer, `osted message v2|${channelId}|${epoch}|${b}`) };
-    const ct = await aesEncrypt(key, enc.encode(JSON.stringify(payload)), `osted message v1|${channelId}|${epoch}`);
+    const ct = await aesEncrypt(key, padMessage(enc.encode(JSON.stringify(payload))), `osted message v1|${channelId}|${epoch}`);
     return { content: b64(ct), epoch };
   }
 
@@ -644,6 +688,13 @@ class MessageCrypto {
       const [author, text, files] = [body.a, body.t as unknown, body.f];
       // The server says who wrote it; the encrypted, signed text must agree.
       if (author !== m.author_id || typeof text !== "string") return locked("broken");
+      // Each message has its own random id and send time, both signed above.
+      if (typeof body.n !== "string" || body.n.length < 16 || body.n.length > 64 || typeof body.ts !== "number") return locked("broken");
+      if (Math.abs(Date.parse(m.created_at) - body.ts) > MAX_CLOCK_GAP) return locked("copy");
+      const seenKey = `${m.channel_id}|${body.n}`;
+      const first = this.seen.get(seenKey);
+      if (first && first !== m.id) return locked("copy");
+      this.seen.set(seenKey, m.id);
       if (ek.trust === "changed" && !trust) trust = "changed";
       const server = new Map((m.attachments ?? []).map((a) => [a.id, a]));
       const attachments: Attachment[] = (files ?? [])
@@ -711,7 +762,10 @@ class MessageCrypto {
     const key = await importAes(raw, ["encrypt"]);
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const data = new Uint8Array(await blob.arrayBuffer());
-    const bytes = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, data));
+    // Zeros after the real bytes; the real size goes in the (encrypted) message.
+    const padded = new Uint8Array(paddedSize(data.length));
+    padded.set(data);
+    const bytes = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, padded));
     return { bytes, meta: { k: b64(raw), iv: b64(iv), name: cleanName(file.name, mime), mime, kind, size: data.length, w, h } };
   }
 
@@ -729,7 +783,9 @@ class MessageCrypto {
         const r = await fetch(fileUrl(a.url));
         if (!r.ok) throw new Error(r.status === 404 ? "Este arquivo não existe mais." : `Não consegui baixar o arquivo (${r.status}).`);
         const key = await importAes(unb64(a.key), ["decrypt"]);
-        const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(a.iv) }, key, await r.arrayBuffer());
+        const full = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(a.iv) }, key, await r.arrayBuffer());
+        if (a.size > full.byteLength) throw new Error("O arquivo chegou incompleto.");
+        const pt = full.slice(0, a.size); // drop the padding
         this.heads.set(a.id, new Uint8Array(pt.slice(0, 16)));
         return URL.createObjectURL(new Blob([pt], { type: safeMime(a.mime) }));
       })();

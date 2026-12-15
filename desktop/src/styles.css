@@ -1022,5 +1022,16 @@ label.check input { width: auto; }
 .trust-banner.bad { background: color-mix(in srgb, var(--rose) 16%, var(--deep)); border-color: color-mix(in srgb, var(--rose) 45%, transparent); }
 .trust-note { display: inline-block; margin-left: 6px; font-size: 11px; color: var(--peach); border: 1px solid color-mix(in srgb, var(--peach) 50%, transparent); border-radius: 6px; padding: 0 5px; cursor: help; }
 .call-unverified { margin: 0; font-size: 12px; color: var(--rose); }
+.trust-banner.strong { background: color-mix(in srgb, var(--rose) 16%, var(--deep)); border-color: color-mix(in srgb, var(--rose) 45%, transparent); }
+.trust-banner.strong svg { color: var(--rose); }
+.trust-banner strong { color: var(--paper); }
+.verified-mark { display: inline-flex; vertical-align: -2px; margin-left: 4px; color: var(--mint); cursor: help; }
+.identity-check { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 10px; text-align: center; }
+.identity-check .hint { margin: 0; max-width: 340px; }
+.verified-line { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--mint); }
+.verified-line .link { margin-left: 6px; font-size: 12px; color: var(--haze); }
+.call-code-box { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.call-code-box .call-code { margin: 0; }
+.call-verified { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--mint); }
 .trust-settings { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
 .trust-settings > .btn { align-self: flex-start; }
