@@ -14,6 +14,7 @@ O Osted nasceu para um grupo pequeno que queria algo parecido com o Discord, mas
 - **Aviso de identidade trocada.** Se a identidade de alguém mudar, o app avisa e para de mandar mensagens para essa pessoa até você confirmar com ela.
 - **Calls e tela cifradas**, passando por um SFU (LiveKit). Ninguém vê o IP de ninguém, e cada participante prova quem é antes de receber a chave da call.
 - **Senha que não sai do PC.** O app manda só um valor derivado dela.
+- **Donos com verificação em duas etapas obrigatória.** Aprovar contas e criar servidores exige o 2FA ligado.
 - **Arquivos** de até 50 MB, cifrados no app antes do envio. O servidor guarda só bytes que não consegue abrir, e o app confere o arquivo de verdade (não só o nome) e avisa antes de baixar algo que pode mexer no PC.
 - **Apps para Windows** (Tauri) **e Linux** (Electron). Os tokens de login ficam no cofre de senhas do sistema e nunca chegam à interface.
 

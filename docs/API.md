@@ -158,10 +158,10 @@ Seu perfil completo:
 
 ```json
 { "id", "username", "avatar", "accent", "bio", "status", "email", "session_id",
-  "can_create_guilds": false, "is_admin": false, "totp_enabled": false }
+  "can_create_guilds": false, "is_admin": false, "totp_enabled": false, "owner_needs_2fa": false }
 ```
 
-`can_create_guilds` e `is_admin` são verdadeiros só para os donos do Osted.
+`can_create_guilds` e `is_admin` são verdadeiros só para os donos do Osted. `owner_needs_2fa` é verdadeiro para um dono que ainda não ligou a verificação em duas etapas: enquanto isso, as funções de dono respondem `owner_2fa_required`.
 
 ### `POST /v1/gateway/ticket`
 Gera um ticket de uso único, que vale 30 segundos, para abrir o WebSocket: `{"ticket": "...", "expires_in": 30}`. Veja [Tempo real](#tempo-real-websocket).
@@ -171,6 +171,8 @@ Gera um ticket de uso único, que vale 30 segundos, para abrir o WebSocket: `{"t
 ## Contas esperando aprovação (só donos)
 
 Conta nova só consegue entrar depois que um dono aprova. Os donos vêm de `OSTED_GUILD_CREATORS`. Se essa variável estiver vazia, a primeira conta criada é a dona. Para quem não é dono, estas rotas respondem 404.
+
+Os donos precisam estar com a verificação em duas etapas ligada para usar estas rotas e para criar servidores. Sem ela, a resposta é **403** `owner_2fa_required`. Assim, a senha de um dono sozinha não basta para aprovar contas nem criar servidores.
 
 ### `GET /v1/admin/accounts/pending`
 `[{"id", "username", "email", "created_at"}]`. Cadastros sem resposta somem sozinhos depois de 14 dias.
@@ -332,7 +334,7 @@ Cada `wrapped` usa ECDH (seu aparelho × aparelho destino), HKDF (`osted message
 ## Servidores
 
 ### `POST /v1/guilds`
-Só donos do Osted. `{"name": "1 a 100 caracteres"}`. Cria o servidor com o cargo `@everyone` e uma categoria "Canais" com o canal de texto `geral` e a sala de voz `Voz`. Resposta **201** `{"id", "name"}`. Erro `forbidden` para quem não é dono.
+Só donos do Osted, com a verificação em duas etapas ligada. `{"name": "1 a 100 caracteres"}`. Cria o servidor com o cargo `@everyone` e uma categoria "Canais" com o canal de texto `geral` e a sala de voz `Voz`. Resposta **201** `{"id", "name"}`. Erros: `forbidden` para quem não é dono, `owner_2fa_required` para dono sem 2FA.
 
 ### `GET /v1/guilds`
 Os servidores em que você está: `[{"id", "name", "owner_id"}]`.

@@ -84,6 +84,9 @@ func (s *Server) createGuild(r *Req) error {
 	} else if !ok {
 		return &apiError{http.StatusForbidden, "forbidden", "Só o dono do Osted pode criar servidores. Peça um convite para entrar em um.", 0}
 	}
+	if err := s.ownerHas2FA(ctx, r.UserID); err != nil {
+		return err
+	}
 	if ok, wait, _ := s.rl.Allow(ctx, ratelimit.GuildCreate, r.UserID.String()); !ok {
 		return tooMany(wait)
 	}

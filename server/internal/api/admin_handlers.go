@@ -15,6 +15,23 @@ import (
 
 const pendingTTL = 14 * 24 * time.Hour // unanswered sign-ups are dropped after this
 
+var errOwnerNeeds2FA = &apiError{http.StatusForbidden, "owner_2fa_required",
+	"Ative a verificação em duas etapas (Configurações → Segurança) para aprovar contas e criar servidores.", 0}
+
+// ownerHas2FA: owners approve accounts and create servers, so their password
+// alone must never be enough. These actions need two-step sign-in turned on;
+// a stolen owner password without the phone gets nothing.
+func (s *Server) ownerHas2FA(ctx context.Context, uid uuid.UUID) error {
+	var on bool
+	if err := s.db.QueryRowContext(ctx, `SELECT totp_enabled_at IS NOT NULL FROM users WHERE id=$1`, uid).Scan(&on); err != nil {
+		return err
+	}
+	if !on {
+		return errOwnerNeeds2FA
+	}
+	return nil
+}
+
 func (s *Server) requireOwner(r *Req) error {
 	ok, err := s.canCreateGuilds(r.Ctx(), r.UserID)
 	if err != nil {
@@ -22,6 +39,9 @@ func (s *Server) requireOwner(r *Req) error {
 	}
 	if !ok {
 		return errNotFound
+	}
+	if err := s.ownerHas2FA(r.Ctx(), r.UserID); err != nil {
+		return err
 	}
 	return nil
 }

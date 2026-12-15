@@ -7,7 +7,7 @@ import { applyTheme, savedTheme, THEMES } from "./theme";
 import { buildReport, type DiagExtra } from "./diag";
 import { TwoFactor } from "./twofactor";
 
-export type Me = Person & { email: string; session_id: string; bio: string; status: string; can_create_guilds?: boolean; is_admin?: boolean; totp_enabled?: boolean };
+export type Me = Person & { email: string; session_id: string; bio: string; status: string; can_create_guilds?: boolean; is_admin?: boolean; totp_enabled?: boolean; owner_needs_2fa?: boolean };
 
 /** Profile card: accent banner with the sound-bar mark, avatar, name, status, bio. */
 export function ProfileCard({ person, compact }: { person: Person; compact?: boolean }) {
@@ -28,7 +28,7 @@ export function ProfileCard({ person, compact }: { person: Person; compact?: boo
 
 type Session = { id: string; device_name: string; created_at: string; last_seen_at: string; current: boolean };
 
-type SettingsTab = "perfil" | "aparencia" | "audio" | "avisos" | "sessoes" | "sobre";
+export type SettingsTab = "perfil" | "aparencia" | "audio" | "avisos" | "sessoes" | "sobre";
 
 export function SettingsModal({
   me,
@@ -215,7 +215,7 @@ export function SettingsModal({
               enabled={totpOn}
               onChange={(on) => {
                 setTotpOn(on);
-                onSaved({ ...me, ...draft, avatar, totp_enabled: on });
+                onSaved({ ...me, ...draft, avatar, totp_enabled: on, owner_needs_2fa: !!me.is_admin && !on });
               }}
             />
             <TrustSettings myId={me.id} />

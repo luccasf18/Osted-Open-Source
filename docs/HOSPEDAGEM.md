@@ -36,6 +36,7 @@ Cada Osted é independente: você sobe o servidor, gera os apps apontando para e
    - agenda um backup diário do banco às 03:30, guardando 7 dias.
 4. **Crie a sua conta logo em seguida** (passo 5 abaixo). Com `OSTED_GUILD_CREATORS` vazio, **a primeira conta criada vira a dona**: cria servidores e aprova quem se cadastrar. Se alguém criar conta antes de você, apague o banco e comece de novo, ou ponha o seu e-mail em `OSTED_GUILD_CREATORS` no `.env` e rode `docker compose --profile prod up -d`.
 5. **Gere os apps** (veja [Apps](#apps)) e crie sua conta por eles.
+6. **Ligue a verificação em duas etapas** na sua conta (Configurações → Segurança). Sem ela, o Osted não deixa o dono aprovar contas nem criar servidores.
 
 ## VPS que já tem outros sites
 

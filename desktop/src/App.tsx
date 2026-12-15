@@ -55,7 +55,7 @@ import {
   TrashIcon,
   type Person,
 } from "./ui";
-import { ProfileCard, SettingsModal, type Me } from "./profile";
+import { ProfileCard, SettingsModal, type Me, type SettingsTab } from "./profile";
 import type { DiagExtra } from "./diag";
 import { AttachmentList, Lightbox, PendingTray, usePendingUploads } from "./attachments";
 import { cleanText, IdentityChanged, mentionsOf, messageCrypto } from "./msgcrypto";
@@ -320,7 +320,8 @@ function Shell({ id, onLoggedOut }: { id: Identity; onLoggedOut: () => void }) {
   messagesRef.current = messages;
   const [people, setPeople] = useState<Record<string, Person>>({});
   const [me, setMe] = useState<Me | null>(null);
-  const pending = usePendingAccounts(!!me?.is_admin);
+  // Owner functions need two-step sign-in (server: ownerHas2FA); until then there is nothing to list.
+  const pending = usePendingAccounts(!!me?.is_admin && !me.owner_needs_2fa);
   const [online, setOnline] = useState(false);
   const wasConnected = useRef(false);
   const [modal, setModal] = useState<ReactNode>(null);
@@ -639,7 +640,7 @@ function Shell({ id, onLoggedOut }: { id: Identity; onLoggedOut: () => void }) {
     };
   }, []);
 
-  function openSettings(tab: "perfil" | "audio" = "perfil") {
+  function openSettings(tab: SettingsTab = "perfil") {
     if (!me) return;
     setModal(
       <SettingsModal
@@ -746,6 +747,15 @@ function Shell({ id, onLoggedOut }: { id: Identity; onLoggedOut: () => void }) {
         />
         <div className="top-end">
           {!online && <span className="offline-chip">Reconectando…</span>}
+          {me?.owner_needs_2fa && (
+            <button
+              className="pending-chip"
+              title="Donos aprovam contas e criam servidores, então só a senha não basta."
+              onClick={() => openSettings("sessoes")}
+            >
+              Ative a verificação em duas etapas
+            </button>
+          )}
           {pending.list.length > 0 && (
             <button
               className="pending-chip"

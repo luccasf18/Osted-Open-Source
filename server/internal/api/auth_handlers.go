@@ -467,7 +467,7 @@ func (s *Server) me(r *Req) error {
 	creator := s.isOwner(r.Ctx(), email)
 	return r.JSON(200, map[string]any{"id": p.ID, "username": p.Username, "avatar": p.Avatar, "accent": p.Accent,
 		"bio": p.Bio, "status": p.Status, "email": email, "session_id": r.SID, "can_create_guilds": creator, "is_admin": creator,
-		"totp_enabled": totpOn.Valid})
+		"totp_enabled": totpOn.Valid, "owner_needs_2fa": creator && !totpOn.Valid})
 }
 
 // ---------------------------------------------------------------- gateway ticket

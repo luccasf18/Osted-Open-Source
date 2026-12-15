@@ -20,6 +20,7 @@ Quando reportar um problema, mande também o diagnóstico do app: clique na sua 
 | Digite o código de 6 dígitos do seu app autenticador | A conta tem verificação em duas etapas. | Abra o app autenticador. Sem ele, use um dos códigos de recuperação. |
 | Código incorreto. Confira o app autenticador | O código venceu ou o relógio do celular está errado. | Use o código mais novo. Ative a hora automática no celular. |
 | Essa senha é fácil demais de adivinhar | A senha está numa lista de senhas comuns ou contém seu nome ou e-mail. | Use uma frase longa que só você conheça. |
+| Ative a verificação em duas etapas (aviso no topo, para donos) | Donos aprovam contas e criam servidores, então só a senha não basta. | Clique no aviso e ligue o 2FA em Configurações → Segurança. Depois disso, as funções de dono voltam. |
 | Muitas requisições, tente de novo em instantes | Tentativas demais em pouco tempo. | Espere o tempo indicado. O login aceita 5 tentativas por minuto por conta. |
 | Sem resposta do servidor. Tentando reconectar | O app não alcança o servidor. | Veja sua internet. Se só o Osted falha, o servidor pode estar fora do ar; avise quem hospeda. |
 | Não encontrei o cofre de senhas do sistema (Linux) | O app guarda o login no cofre do sistema e não achou nenhum. | Instale e ative o `gnome-keyring` (ou o KWallet, no KDE) e abra o Osted de novo. |
@@ -102,6 +103,7 @@ O formato da resposta está em [API.md](API.md#erros). A tabela segue o campo `e
 | `forbidden` | 403 | Sem a permissão necessária, ou criar servidor sem ser dono. | Peça a permissão a quem administra o servidor. |
 | `hierarchy` | 403 | O alvo tem um cargo igual ou acima do seu. | Só quem está acima pode agir. |
 | `escalation` | 403 | Tentou dar uma permissão que você não tem. | Peça a quem tem. |
+| `owner_2fa_required` | 403 | Um dono tentou aprovar contas ou criar servidor sem a verificação em duas etapas ligada. | Ligue o 2FA em Configurações → Segurança. |
 | `pending_approval` | 403 | Conta esperando aprovação. | Um dono aprova em `/v1/admin/accounts`. |
 | `reauth_failed` / `wrong_password` | 403 | Senha atual errada numa ação que pede confirmação. | Digite a senha certa. |
 | `device_not_approved` | 403 | Aparelho ainda não aprovado pela identidade da conta. | Aprove (veja `/v1/e2ee/device/approval-request`) ou use o código de recuperação. |

@@ -168,7 +168,10 @@ export function TwoFactor({ enabled, onChange }: { enabled: boolean; onChange: (
 
       {step === "disable" && (
         <form className="tf-scan" onSubmit={disable}>
-          <p className="lead">Para desativar, confirme com o código do app (ou um código de recuperação) e sua senha.</p>
+          <p className="lead">
+            Para desativar, confirme com o código do app (ou um código de recuperação) e sua senha. Se você é dono do Osted, sem a
+            verificação em duas etapas não dá para aprovar contas nem criar servidores.
+          </p>
           <label>
             Código
             <input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" maxLength={11} required autoFocus />

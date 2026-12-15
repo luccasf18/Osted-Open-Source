@@ -20,6 +20,7 @@ Teste só contra um servidor seu, rodando local. Não teste contra servidores de
   - não consegue escrever em nome de alguém, porque as mensagens são assinadas pelo aparelho;
   - não vê as senhas, porque o app manda só um valor derivado.
 - **Token roubado:** não funciona em outro computador (DPoP), e um refresh token reaproveitado derruba a sessão.
+- **Senha do dono roubada:** aprovar contas e criar servidores exige a verificação em duas etapas ligada, então só a senha não basta.
 - **Membro mal-intencionado:** as permissões são calculadas no servidor, ninguém age sobre quem está acima, e o que não pode ver responde 404.
 - **Arquivos maliciosos:** depois de abrir o arquivo, o app confere o tipo pelos primeiros bytes (não confia no nome) e avisa antes de salvar um programa, script ou atalho. Avatares são refeitos pelo servidor, então EXIF, GPS e qualquer coisa escondida no arquivo somem.
 - **Moderação apagada:** o log de auditoria é encadeado e o `auditverify` detecta alteração, mesmo feita direto no banco.
