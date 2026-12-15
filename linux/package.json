@@ -1,0 +1,61 @@
+{
+  "name": "osted",
+  "productName": "Osted",
+  "version": "0.2.0",
+  "description": "Osted para Linux: voz, tela e chat entre amigos",
+  "main": "main.cjs",
+  "private": true,
+  "author": "Osted",
+  "homepage": "https://github.com/luccasf18/Osted-Open-Source",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --linux deb AppImage --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "app.osted.desktop",
+    "productName": "Osted",
+    "files": [
+      "main.cjs",
+      "client.cjs",
+      "updatesig.cjs",
+      "blake2b.cjs",
+      "preload.cjs",
+      "picker-preload.cjs",
+      "picker/**",
+      "ui/**",
+      "config.json",
+      "icon.png"
+    ],
+    "extraFiles": [
+      {
+        "from": "THIRD_PARTY_LICENSES.txt",
+        "to": "THIRD_PARTY_LICENSES.txt"
+      }
+    ],
+    "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableCookieEncryption": true,
+      "onlyLoadAppFromAsar": true
+    },
+    "linux": {
+      "target": [
+        "deb",
+        "AppImage"
+      ],
+      "category": "Network",
+      "icon": "icon.png",
+      "executableName": "osted",
+      "synopsis": "Voz, tela e chat entre amigos",
+      "artifactName": "Osted-${version}-${arch}.${ext}"
+    },
+    "publish": []
+  }
+}

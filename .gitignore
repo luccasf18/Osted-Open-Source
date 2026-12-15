@@ -1,0 +1,23 @@
+# secrets
+deploy/.env
+*.env.local
+
+# build output
+desktop/node_modules/
+desktop/dist/
+desktop/target/
+desktop/src-tauri/gen/
+
+# local environment without Docker (dev.ps1)
+.local/
+
+node_modules/
+*.log
+
+# Linux app: made by linux/build.sh
+linux/node_modules/
+linux/ui/
+linux/dist/
+linux/config.json
+linux/icon.png
+linux/THIRD_PARTY_LICENSES.txt

@@ -1,0 +1,13 @@
+# Secret scanning for CI (.github/workflows/ci.yml), with gitleaks' default rules.
+# Lock files are skipped: they are full of package hashes, not secrets.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "lock files"
+paths = [
+  '''.*package-lock\.json''',
+  '''desktop/Cargo\.lock''',
+  '''server/go\.sum''',
+  '''.*THIRD_PARTY_LICENSES\.txt''',
+]

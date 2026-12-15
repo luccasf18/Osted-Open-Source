@@ -1,0 +1,19 @@
+# LiveKit SFU. API keys come from the LIVEKIT_KEYS environment variable (see docker-compose.yml).
+port: 7880
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  # dev: --node-ip 127.0.0.1 (set in compose). prod: set OSTED_LIVEKIT_NODE_IP to the server's
+  # public IP, or switch this to true to discover it via STUN.
+  use_external_ip: false
+turn:
+  # The embedded TURN server only relays to this SFU, so it cannot be abused to
+  # reach internal hosts. In prod, add TURN over TLS on 443 (domain + cert) for strict networks.
+  enabled: true
+  udp_port: 3478
+room:
+  empty_timeout: 300
+  max_participants: 50
+logging:
+  level: info

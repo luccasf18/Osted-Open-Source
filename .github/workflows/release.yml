@@ -1,0 +1,217 @@
+# Builds the Osted installers on GitHub's servers and, when set up, publishes
+# them so every installed app offers the update ("Atualizar" button).
+#
+# It runs only by hand: Actions > "Instaladores" > Run workflow, with the
+# domain of your Osted server (the apps are built to talk to that server).
+#
+# Updates (docs/HOSPEDAGEM.md, "Atualização automática"): updater.pub at the repository root, secrets
+# TAURI_SIGNING_PRIVATE_KEY and OSTED_DOWNLOADS_TOKEN, and a public repository
+# <owner>/osted-downloads (another name: variable OSTED_DOWNLOADS_REPO).
+# Without them the installers are still built and attached to the run page.
+#
+# Why GitHub and not the developer's PC: Smart App Control blocks the freshly
+# compiled helper programs that a release build of Rust runs (os error 4551).
+name: Instaladores
+
+on:
+  workflow_dispatch:
+    inputs:
+      domain:
+        description: "Domínio do seu servidor Osted (ex.: osted.seudominio.com)"
+        required: true
+
+permissions:
+  contents: read
+
+# One build at a time; a newer run waits for the current one.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  OSTED_DOMAIN: ${{ inputs.domain }}
+  # Every build gets a higher number, so installed apps know it is newer.
+  OSTED_VERSION: 0.3.${{ github.run_number }}
+  OSTED_DOWNLOADS_REPO: ${{ vars.OSTED_DOWNLOADS_REPO || format('{0}/osted-downloads', github.repository_owner) }}
+  OSTED_UPDATES_BASE: https://github.com/${{ vars.OSTED_DOWNLOADS_REPO || format('{0}/osted-downloads', github.repository_owner) }}/releases/latest/download
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      # Keeps compiled Rust libraries between runs: later builds take minutes, not a quarter hour.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: desktop
+
+      - name: Instalar dependências do app
+        working-directory: desktop
+        run: npm ci --no-fund --no-audit
+
+      # Tauri downloads its installer tools (NSIS) from GitHub on every build, and
+      # a corrupted download fails the build. Keep them between runs instead.
+      - name: Guardar as ferramentas do instalador entre builds
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~\AppData\Local\tauri
+          key: tauri-tools-windows-${{ hashFiles('desktop/package-lock.json') }}
+
+      - name: Gerar o instalador
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: ./desktop/build-release.ps1 -Domain $env:OSTED_DOMAIN -Version $env:OSTED_VERSION
+
+      - name: Mostrar o hash (para conferir que o arquivo não foi trocado)
+        shell: pwsh
+        run: Get-ChildItem desktop/target/release/bundle -Recurse -Include *.exe, *.msi | Get-FileHash -Algorithm SHA256 | Format-List Path, Hash
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Osted-windows
+          path: |
+            desktop/target/release/bundle/nsis/*.exe
+            desktop/target/release/bundle/nsis/*.exe.sig
+            desktop/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+          retention-days: 2 # the free plan has little artifact space; the publish job deletes them sooner
+
+  linux:
+    # Electron (Chromium inside the app): the Linux system web engine has no
+    # WebRTC, so a Tauri build there cannot make calls or share the screen.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            desktop/package-lock.json
+            linux/package-lock.json
+
+      - name: Gerar os instaladores Linux
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bash linux/build.sh "$OSTED_DOMAIN"
+
+      - name: Mostrar o hash
+        run: sha256sum linux/dist/*.deb linux/dist/*.AppImage
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Osted-linux
+          path: |
+            linux/dist/*.deb
+            linux/dist/*.AppImage
+            linux/dist/*.sig
+          if-no-files-found: error
+          retention-days: 2 # the free plan has little artifact space; the publish job deletes them sooner
+
+  publish:
+    # Puts the new version where the installed apps look for it.
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write # to delete this run's artifacts once they are published
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: updater.pub
+
+      # Not set up yet: skip publishing quietly (the installers are on the run page).
+      - name: Conferir a configuração
+        id: cfg
+        env:
+          HAS_TOKEN: ${{ secrets.OSTED_DOWNLOADS_TOKEN != '' }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$HAS_TOKEN" = "true" ] && [ "$HAS_KEY" = "true" ] && [ -f updater.pub ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Atualizações ainda não configuradas (docs/HOSPEDAGEM.md, seção Atualização automática). Os instaladores estão nesta página, em Artifacts."
+          fi
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: steps.cfg.outputs.publish == 'true'
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Montar os arquivos de atualização
+        if: steps.cfg.outputs.publish == 'true'
+        env:
+          REPO: ${{ env.OSTED_DOWNLOADS_REPO }}
+          NOTES: ${{ github.event.head_commit.message || 'Versão nova do Osted' }}
+        run: |
+          set -euo pipefail
+          cd out
+          # The Windows files arrive in nsis/ and msi/ subfolders: bring them up.
+          find . -mindepth 2 -type f -exec mv -t . {} +
+          ls -la
+          node - <<'EOF'
+          const fs = require("fs");
+          const v = process.env.OSTED_VERSION;
+          const dl = (f) => `https://github.com/${process.env.REPO}/releases/download/v${v}/${encodeURIComponent(f)}`;
+          const one = (re) => {
+            const f = fs.readdirSync(".").filter((n) => re.test(n));
+            if (f.length !== 1) throw new Error(`esperava 1 arquivo para ${re}, achei ${f.length}`);
+            return f[0];
+          };
+          const sig = (f) => fs.readFileSync(f + ".sig", "utf8").trim();
+          const notes = String(process.env.NOTES).split("\n")[0].slice(0, 300);
+          const exe = one(/_x64-setup\.exe$/);
+          fs.writeFileSync("latest.json", JSON.stringify({
+            version: v, notes, pub_date: new Date().toISOString(),
+            platforms: { "windows-x86_64": { url: dl(exe), signature: sig(exe) } },
+          }, null, 2));
+          const deb = one(/\.deb$/), appimage = one(/\.AppImage$/);
+          fs.writeFileSync("latest-linux.json", JSON.stringify({
+            version: v, notes, pub_date: new Date().toISOString(),
+            deb: { url: dl(deb), signature: sig(deb) },
+            appimage: { url: dl(appimage), signature: sig(appimage) },
+          }, null, 2));
+          EOF
+          cat latest.json latest-linux.json
+
+      - name: Publicar a versão
+        if: steps.cfg.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.OSTED_DOWNLOADS_TOKEN }}
+          REPO: ${{ env.OSTED_DOWNLOADS_REPO }}
+        run: |
+          set -euo pipefail
+          cd out
+          gh release create "v$OSTED_VERSION" --repo "$REPO" --title "Osted $OSTED_VERSION" \
+            --notes "Instale pelo arquivo do seu sistema: **Windows** \`.exe\` · **Ubuntu/Mint/Debian** \`.deb\` · **outros Linux** \`.AppImage\`. Quem já tem o Osted recebe esta versão pelo botão Atualizar." \
+            *_x64-setup.exe *.msi *.deb *.AppImage latest.json latest-linux.json
+
+      # The installers are now in the downloads repository: drop this run's copies,
+      # so the account's artifact space (small on the free plan) never fills up.
+      - name: Apagar os artifacts desta execução
+        if: steps.cfg.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in $(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[].id'); do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id"
+          done

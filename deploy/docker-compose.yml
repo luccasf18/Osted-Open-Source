@@ -1,0 +1,154 @@
+# Osted infrastructure.
+#
+#   dev:   docker compose up -d --build
+#   prod:  sudo bash setup-vps.sh SEU_DOMINIO   (or: docker compose --profile prod up -d --build)
+#   audit: docker compose run --rm auditverify
+#
+# Secrets come from .env (generate it with gen-env.ps1 or gen-env.sh). Never commit .env.
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+x-osted-env: &osted-env
+  OSTED_DATABASE_URL: postgres://osted_app:${OSTED_DB_APP_PASSWORD}@postgres:5432/osted?sslmode=disable
+  OSTED_REDIS_URL: redis://:${OSTED_REDIS_PASSWORD}@redis:6379/0
+  OSTED_JWT_SEED: ${OSTED_JWT_SEED}
+  OSTED_JWT_PREV_PUBLIC: ${OSTED_JWT_PREV_PUBLIC:-}
+  OSTED_PASSWORD_PEPPER: ${OSTED_PASSWORD_PEPPER}
+  OSTED_IP_HASH_KEY: ${OSTED_IP_HASH_KEY}
+  OSTED_LIVEKIT_API_KEY: ${OSTED_LIVEKIT_API_KEY}
+  OSTED_LIVEKIT_API_SECRET: ${OSTED_LIVEKIT_API_SECRET}
+  OSTED_LIVEKIT_URL: ${OSTED_LIVEKIT_PUBLIC_URL:-ws://localhost:7880}
+  OSTED_LIVEKIT_API_URL: http://livekit:7880
+  OSTED_PUBLIC_API_URL: ${OSTED_PUBLIC_API_URL:-http://localhost:8080}
+  OSTED_TRUST_PROXY: ${OSTED_TRUST_PROXY:-0}
+  OSTED_GUILD_CREATORS: ${OSTED_GUILD_CREATORS:-}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: osted_owner
+      POSTGRES_PASSWORD: ${OSTED_DB_OWNER_PASSWORD}
+      POSTGRES_DB: osted
+      OSTED_APP_DB_PASSWORD: ${OSTED_DB_APP_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U osted_owner -d osted"]
+      interval: 5s
+      retries: 10
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  # Valkey: the Linux Foundation fork of Redis, BSD-3 licensed (Redis 7.4+ is RSALv2/SSPL,
+  # Redis 8+ adds AGPLv3). Same protocol: the Osted server talks to it unchanged.
+  redis:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--requirepass", "${OSTED_REDIS_PASSWORD}", "--save", "", "--appendonly", "no",
+              "--rename-command", "FLUSHALL", "", "--rename-command", "CONFIG", "", "--rename-command", "DEBUG", ""]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep PONG"]
+      interval: 5s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${OSTED_REDIS_PASSWORD}
+    user: "999:999"   # skip the entrypoint's privilege drop; nothing runs as root
+    <<: *hardening
+
+  # Runs migrations with the owner role, then exits. The API itself never holds owner credentials.
+  migrate:
+    build: ../server
+    environment:
+      <<: *osted-env
+      OSTED_MIGRATE_DATABASE_URL: postgres://osted_owner:${OSTED_DB_OWNER_PASSWORD}@postgres:5432/osted?sslmode=disable
+      OSTED_MIGRATE_ONLY: "1"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [backend]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
+  api:
+    build: ../server
+    environment:
+      <<: *osted-env
+      OSTED_UPLOAD_DIR: /data/uploads
+    # Chat attachments. The container stays read-only; only this folder is writable.
+    volumes: ["uploads:/data/uploads"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    ports: ["127.0.0.1:8080:8080"]
+    networks: [backend, edge]
+    <<: *hardening
+
+  gateway:
+    build: ../server
+    entrypoint: ["/usr/local/bin/gateway"]
+    environment: *osted-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    ports: ["127.0.0.1:8081:8081"]
+    networks: [backend, edge]
+    <<: *hardening
+
+  # SFU: every call goes through it, so participants never see each other's IP.
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    command: ["--config", "/etc/livekit.yaml", "--node-ip", "${OSTED_LIVEKIT_NODE_IP:-127.0.0.1}"]
+    environment:
+      LIVEKIT_KEYS: "${OSTED_LIVEKIT_API_KEY}: ${OSTED_LIVEKIT_API_SECRET}"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      - "127.0.0.1:7880:7880"  # signalling: reached only through Caddy (HTTPS)
+      - "7881:7881"            # ICE over TCP fallback
+      - "3478:3478/udp"        # embedded TURN (relays only to this SFU)
+      - "50000-50100:50000-50100/udp"
+    networks: [backend, edge]
+    <<: *hardening
+
+  caddy:
+    profiles: [prod]
+    image: caddy:2-alpine
+    environment:
+      OSTED_DOMAIN: ${OSTED_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports: ["80:80", "443:443", "443:443/udp"]
+    networks: [edge]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  auditverify:
+    profiles: [tools]
+    build: ../server
+    entrypoint: ["/usr/local/bin/auditverify"]
+    environment: *osted-env
+    networks: [backend]
+    read_only: true
+    cap_drop: [ALL]
+
+networks:
+  backend:
+    internal: true   # no route to the internet: database, cache and internal traffic only
+  edge: {}
+
+volumes:
+  pgdata: {}
+  uploads: {}
+  caddy_data: {}
+  caddy_config: {}

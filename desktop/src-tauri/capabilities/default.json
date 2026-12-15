@@ -1,0 +1,32 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal surface: no filesystem, no shell, no arbitrary HTTP. The UI may only call Osted's own commands.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:window:default",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-start-dragging",
+    "core:window:allow-close",
+    "allow-config",
+    "allow-register",
+    "allow-login",
+    "allow-resume",
+    "allow-logout",
+    "allow-api",
+    "allow-gateway-ticket",
+    "allow-open-external",
+    "allow-upload-avatar",
+    "allow-upload-attachment",
+    "allow-check-update",
+    "allow-install-update",
+    "allow-message-key-get",
+    "allow-message-key-set",
+    "allow-notify"
+  ]
+}

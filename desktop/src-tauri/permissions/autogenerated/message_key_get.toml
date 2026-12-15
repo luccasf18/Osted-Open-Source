@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-message-key-get"
+description = "Enables the message_key_get command without any pre-configured scope."
+commands.allow = ["message_key_get"]
+
+[[permission]]
+identifier = "deny-message-key-get"
+description = "Denies the message_key_get command without any pre-configured scope."
+commands.deny = ["message_key_get"]

@@ -1,0 +1,53 @@
+# Production edge: one domain, automatic HTTPS (Let's Encrypt), HTTP/3.
+#   https://DOMINIO/v1/...  -> API
+#   wss://DOMINIO/ws        -> real-time gateway
+#   wss://DOMINIO/rtc       -> LiveKit (voice and screen signalling)
+# Media itself (UDP 50000-50100, TCP 7881, TURN 3478) goes straight to LiveKit.
+{
+	servers {
+		timeouts {
+			read_header 5s
+			idle 2m
+		}
+	}
+}
+
+{$OSTED_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	# Attachments: up to 50 MB per file (checked again by the API).
+	@upload path_regexp ^/v1/channels/[0-9a-f-]+/attachments$
+	handle @upload {
+		request_body {
+			max_size 51MB
+		}
+		reverse_proxy api:8080
+	}
+
+	@api path /v1/* /healthz
+	handle @api {
+		request_body {
+			max_size 6MB
+		}
+		reverse_proxy api:8080
+	}
+
+	handle /ws {
+		reverse_proxy gateway:8081
+	}
+
+	# Only the client signalling path; LiveKit's admin API stays internal.
+	@livekit path /rtc /rtc/*
+	handle @livekit {
+		reverse_proxy livekit:7880
+	}
+
+	handle {
+		respond "Osted" 200
+	}
+}

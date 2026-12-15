@@ -1,0 +1,29 @@
+[package]
+name = "osted"
+version = "0.2.0"
+description = "Osted desktop client"
+edition = "2021"
+publish = false
+
+[lib]
+name = "osted_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-notification = "2"
+osted-core = { path = "../core" }
+keyring = { version = "3", features = ["windows-native", "apple-native", "sync-secret-service", "crypto-rust"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync"] }
+base64 = "0.22"
+
+# Linux only: turn on WebRTC in WebKitGTK (same version Tauri already uses).
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
